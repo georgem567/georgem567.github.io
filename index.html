@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>George — terminal</title>
+<meta name="claude:search" content="A personal website styled as a retro command-line terminal. Visitors type commands like about, projects and contact, or tap buttons, to read about the owner and his side projects. Green phosphor text on a near-black screen with a blinking cursor and boot sequence, like a hacker terminal or CLI portfolio.">
+<meta name="description" content="George's corner of the internet. Type 'help' to get started.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07100b;--panel:#0b1710;--ink:#b6f5c9;--dim:#5f9a72;--hi:#39ff88;--warn:#ffd35c;--link:#7fd6ff;--line:#173323}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;overflow-x:clip}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+a{color:var(--link)}
+::selection{background:var(--hi);color:#000}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:900px;margin:0 auto;padding:20px 16px 40px;min-height:100%;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--panel);border:1px solid var(--line);border-bottom:0;border-radius:10px 10px 0 0;color:var(--dim);font-size:13px}
+.dot{width:12px;height:12px;border-radius:50%;background:#ff5f57}.dot:nth-child(2){background:#febc2e}.dot:nth-child(3){background:#28c840}
+.bar span{margin-left:auto}
+.term{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:0 0 10px 10px;padding:18px 18px 24px;box-shadow:0 0 60px rgba(57,255,136,.08) inset,0 20px 60px rgba(0,0,0,.5);text-shadow:0 0 6px rgba(57,255,136,.35);cursor:text;overflow-wrap:anywhere}
+pre{margin:0;font:inherit;white-space:pre-wrap}
+.banner{color:var(--hi);font-size:clamp(5px,1.55vw,13px);line-height:1.1;white-space:pre;overflow:hidden}
+.p{color:var(--hi)}.d{color:var(--dim)}.w{color:var(--warn)}.b{font-weight:700;color:#e8ffef}
+.row{display:flex;flex-wrap:wrap;align-items:baseline}
+.inrow{display:flex;align-items:baseline;gap:0}
+#cmd{flex:1;background:none;border:0;outline:0;color:var(--ink);font:inherit;font-size:16px;caret-color:var(--hi);padding:0;margin-left:8px;text-shadow:inherit}
+.out{margin:2px 0 12px}
+.card{border-left:2px solid var(--hi);padding:2px 0 2px 12px;margin:10px 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.chips button{font:inherit;font-size:14px;color:var(--hi);background:transparent;border:1px solid var(--line);border-radius:6px;padding:10px 14px;min-height:44px;cursor:pointer}
+.chips button:hover,.chips button:focus-visible{border-color:var(--hi);background:rgba(57,255,136,.08);outline:0}
+.cur{display:inline-block;width:.6em;height:1.1em;background:var(--hi);vertical-align:-2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.foot{color:var(--dim);font-size:13px;text-align:center;margin-top:14px}
+</style>
+<div class="wrap">
+  <div class="bar"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span>george@web: ~</span></div>
+  <main class="term" id="term" aria-live="polite">
+    <div id="log"></div>
+    <div class="inrow" id="inrow" hidden>
+      <label for="cmd" class="p">george@web:~$</label>
+      <input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Type a command">
+    </div>
+    <div class="chips" id="chips" hidden></div>
+  </main>
+  <div class="foot">↑/↓ for history · Tab to autocomplete · or just tap the buttons</div>
+</div>
+<script>
+{
+const log=document.getElementById('log'),inp=document.getElementById('cmd'),inrow=document.getElementById('inrow'),chips=document.getElementById('chips'),term=document.getElementById('term');
+const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+const BANNER=String.raw`
+  ██████╗ ███████╗ ██████╗ ██████╗  ██████╗ ███████╗
+ ██╔════╝ ██╔════╝██╔═══██╗██╔══██╗██╔════╝ ██╔════╝
+ ██║  ███╗█████╗  ██║   ██║██████╔╝██║  ███╗█████╗
+ ██║   ██║██╔══╝  ██║   ██║██╔══██╗██║   ██║██╔══╝
+ ╚██████╔╝███████╗╚██████╔╝██║  ██║╚██████╔╝███████╗
+  ╚═════╝ ╚══════╝ ╚═════╝ ╚═╝  ╚═╝ ╚═════╝ ╚══════╝`;
+
+const PROJECTS=[
+ {id:'vital-lab',name:'VITAL LAB',tag:'React · health & fitness',desc:'A fitness and health tracking app. The first take on an all-in-one dashboard for training, nutrition and recovery.'},
+ {id:'the-protocol',name:'THE PROTOCOL',tag:'React · health & fitness',desc:'Version two of the fitness app idea, rebuilt from scratch around a structured daily protocol.'},
+ {id:'square-up',name:'Square Up',tag:'React · expense splitting',desc:'Split bills with friends without the awkward math. Itemized splits, multi-currency, debt simplification (fewest payments to settle up), dark mode and CSV export.'},
+ {id:'trading-bot',name:'AI Trading Bot',tag:'Python · Alpaca API',desc:'A fully automated trading bot running momentum and dollar-cost-averaging strategies against Alpaca\'s paper-trading API. Fake money, real lessons.'},
+ {id:'jarvis',name:'Jarvis',tag:'Claude · MCP',desc:'A Mac-based, Iron-Man-style personal AI assistant wired up to email, files and the web through MCP connectors.'},
+ {id:'brick-flip',name:'Brick Flip',tag:'LEGO · reselling',desc:'Hunting underpriced bulk lots of LEGO minifigures and reselling them on BrickLink, with an automated twice-daily deal scan.'},
+];
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const CMDS={
+ help:{d:'list commands',f:()=>`<span class="b">Available commands</span>
+${Object.entries(CMDS).filter(([,v])=>v.d).map(([k,v])=>`  <span class="p">${k.padEnd(12)}</span><span class="d">${v.d}</span>`).join('\n')}`},
+ about:{d:'who I am',f:()=>`<span class="b">Hey, I'm George.</span>
+Psychology student, possibly adding a philosophy double major,
+because apparently one way of asking "why do people do that?" wasn't enough.
+
+When I'm not in class I'm building things: apps, bots, side hustles,
+and whatever idea is keeping me up that week.
+
+Type <span class="p">projects</span> to see what I've been making.`},
+ projects:{d:'things I\'ve built',f:()=>PROJECTS.map(p=>`<div class="card"><span class="b">${esc(p.name)}</span>  <span class="d">${esc(p.tag)}</span>
+${esc(p.desc)}</div>`).join('')+`<span class="d">Tip: try </span><span class="p">open square-up</span>`},
+ open:{d:'open <project> for details',f:a=>{
+   const p=PROJECTS.find(x=>x.id===a||x.name.toLowerCase()===a);
+   if(!a)return `<span class="w">usage:</span> open &lt;project&gt;\nprojects: ${PROJECTS.map(p=>p.id).join(', ')}`;
+   if(!p)return `<span class="w">open: no such project:</span> ${esc(a)}`;
+   return `<div class="card"><span class="b">${esc(p.name)}</span>
+<span class="d">stack:</span>  ${esc(p.tag)}
+<span class="d">status:</span> <span class="p">● shipped / in progress</span>
+
+${esc(p.desc)}</div>`}},
+ skills:{d:'what I work with',f:()=>{
+   const s=[['React',8],['Python',7],['APIs & automation',7],['AI tools / prompting',9],['Design (Canva)',7],['Psychology',8]];
+   return s.map(([n,v])=>`${n.padEnd(22)}<span class="p">${'█'.repeat(v)}</span><span class="d">${'░'.repeat(10-v)}</span>`).join('\n')}},
+ interests:{d:'off the clock',f:()=>`<span class="p">›</span> Epic fantasy (The Faithful and the Fallen)
+<span class="p">›</span> Anime: Jujutsu Kaisen, Dragon Ball Z
+<span class="p">›</span> Power-scaling debates (yes, I have a Batman vs. Gojo take)
+<span class="p">›</span> Worldbuilding and made-up power systems
+<span class="p">›</span> Lifting and body recomposition
+<span class="p">›</span> Investing, and an NFL pick'em pool I take way too seriously`},
+ contact:{d:'how to reach me',f:()=>`GitHub   <a href="https://github.com/georgem567">github.com/georgem567</a>
+<span class="d">More ways to reach me coming soon.</span>`},
+ whoami:{f:()=>`visitor <span class="d">(but you're welcome here)</span>`},
+ date:{f:()=>new Date().toString()},
+ ls:{f:()=>`<span class="p">about.txt  projects/  skills.txt  interests.txt  contact.txt  secret.txt</span>`},
+ cat:{f:a=>a==='secret.txt'?`<span class="w">nice try.</span> but you could run <span class="p">sudo hire-me</span>`:(a&&CMDS[a.replace(/\.txt$/,'')]?CMDS[a.replace(/\.txt$/,'')].f():`cat: ${esc(a||'')}: No such file`)},
+ sudo:{f:a=>a==='hire-me'?`<span class="w">[sudo] password for visitor:</span> ********
+<span class="p">Access granted.</span> Excellent decision.
+Reach out via <span class="p">contact</span>, and let's build something.`:`<span class="w">visitor is not in the sudoers file.</span> This incident will be reported. 🙂`},
+ clear:{d:'clear the screen',f:()=>{log.innerHTML='';return null}},
+ echo:{f:a=>esc(a)},
+ exit:{f:()=>`<span class="d">There is no escape. Try</span> <span class="p">help</span>`},
+};
+
+const hist=[];let hi=0;
+
+function print(html,cls){const d=document.createElement('pre');d.className='out'+(cls?' '+cls:'');d.innerHTML=html;log.appendChild(d);}
+function scroll(){window.scrollTo({top:document.body.scrollHeight,behavior:reduce?'auto':'smooth'})}
+
+function run(raw){
+  const line=raw.trim();
+  print(`<span class="p">george@web:~$</span> ${esc(line)}`);
+  if(line){hist.push(line);}
+  hi=hist.length;
+  if(!line){scroll();return}
+  const [c,...rest]=line.split(/\s+/);const arg=rest.join(' ').toLowerCase();
+  const cmd=CMDS[c.toLowerCase()];
+  if(!cmd){print(`<span class="w">command not found:</span> ${esc(c)}. Type <span class="p">help</span> for a list.`)}
+  else{const r=cmd.f(arg);if(r!==null)print(r)}
+  scroll();
+}
+
+function typeLines(lines,done){
+  if(reduce){lines.forEach(([t,c])=>print(t,c));done();return}
+  let i=0;const step=()=>{if(i>=lines.length){done();return}const [t,c,ms]=lines[i++];print(t,c);setTimeout(step,ms??140)};step();
+}
+
+const boot=[
+  ['<span class="d">[ ok ] mounting /home/george</span>',0,120],
+  ['<span class="d">[ ok ] loading projects ......... 6 found</span>',0,120],
+  ['<span class="d">[ ok ] brewing coffee ............ done</span>',0,240],
+  [`<div class="banner" aria-label="GEORGE">${BANNER}</div>`,0,200],
+  ['Welcome. Type <span class="p">help</span> to see what you can do here, or tap a button below.',0,0],
+];
+
+typeLines(boot,()=>{
+  inrow.hidden=false;chips.hidden=false;
+  chips.innerHTML=['about','projects','skills','interests','contact','help'].map(c=>`<button type="button" data-c="${c}">${c}</button>`).join('');
+  if(matchMedia('(hover:hover)').matches)inp.focus();
+});
+
+chips.addEventListener('click',e=>{const b=e.target.closest('button');if(b)run(b.dataset.c)});
+term.addEventListener('click',e=>{if(!e.target.closest('a,button')&&!getSelection().toString())inp.focus()});
+inp.addEventListener('keydown',e=>{
+  if(e.key==='Enter'){run(inp.value);inp.value=''}
+  else if(e.key==='ArrowUp'){if(hi>0){hi--;inp.value=hist[hi]}e.preventDefault()}
+  else if(e.key==='ArrowDown'){if(hi<hist.length-1){hi++;inp.value=hist[hi]}else{hi=hist.length;inp.value=''}e.preventDefault()}
+  else if(e.key==='Tab'){e.preventDefault();const v=inp.value.toLowerCase();if(!v)return;
+    if(v.startsWith('open ')){const q=v.slice(5);const m=PROJECTS.filter(p=>p.id.startsWith(q));if(m.length===1)inp.value='open '+m[0].id}
+    else{const m=Object.keys(CMDS).filter(k=>k.startsWith(v));if(m.length===1)inp.value=m[0]}}
+});
+}
+</script>
+</body>
+</html>
